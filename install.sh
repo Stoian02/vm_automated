@@ -53,7 +53,9 @@ if ! command -v VBoxManage &> /dev/null; then
     if [[ $REPLY =~ ^[Yy]$ ]]; then
         echo "  Installing VirtualBox..."
         $SUDO apt-get update
-        $SUDO apt-get install -y virtualbox virtualbox-ext-pack
+        $SUDO apt-get install -y virtualbox virtualbox-dkms linux-headers-$(uname -r)
+        echo "  Building VirtualBox kernel modules..."
+        $SUDO /sbin/vboxconfig
         echo "  ✓ VirtualBox installed"
     else
         echo "  Warning: VirtualBox is required for this tool to work."
@@ -63,16 +65,43 @@ if ! command -v VBoxManage &> /dev/null; then
 else
     VBOX_VERSION=$(VBoxManage --version | cut -d'r' -f1)
     echo "  ✓ Found VirtualBox $VBOX_VERSION"
+    
+    # Check if kernel modules are loaded
+    if ! lsmod | grep -q vboxdrv; then
+        echo "  VirtualBox kernel modules not loaded. Rebuilding..."
+        $SUDO apt-get install -y virtualbox-dkms linux-headers-$(uname -r)
+        $SUDO /sbin/vboxconfig
+        echo "  ✓ Kernel modules rebuilt"
+    fi
 fi
 
 echo ""
-echo "[3/5] Installing Python dependencies..."
-pip3 install --user -r requirements.txt
+echo "[3/5] Setting up Python virtual environment..."
+
+# Check for uv, install if not present
+if ! command -v uv &> /dev/null; then
+    echo "  Installing uv (fast Python package installer)..."
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
+# Create virtual environment with uv
+if [ ! -d "venv" ]; then
+    echo "  Creating virtual environment..."
+    uv venv venv
+else
+    echo "  ✓ Virtual environment already exists"
+fi
+
+echo ""
+echo "[4/5] Installing Python dependencies..."
+echo "  Installing dependencies in virtual environment..."
+./venv/bin/pip install -r requirements.txt
 echo "  ✓ Dependencies installed"
 
 echo ""
-echo "[4/5] Installing VM Manager..."
-pip3 install --user -e .
+echo "[5/5] Installing VM Manager..."
+./venv/bin/pip install -e .
 echo "  ✓ VM Manager installed"
 
 echo ""
@@ -80,16 +109,33 @@ echo "[5/5] Setting up directories..."
 mkdir -p config logs
 echo "  ✓ Directories created"
 
+# Create activation helper script
+cat > vmmanager.sh << 'EOF'
+#!/bin/bash
+# VM Manager launcher script
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+source "$SCRIPT_DIR/venv/bin/activate"
+exec python -m vmmanager.cli "$@"
+EOF
+chmod +x vmmanager.sh
+
 echo ""
 echo "====================================="
 echo "Installation completed successfully!"
 echo "====================================="
 echo ""
 echo "Quick Start:"
-echo "  - Run CLI: vmmanager --help"
-echo "  - Launch GUI: vmmanager gui"
-echo "  - Create VM: vmmanager create"
-echo "  - List VMs: vmmanager list"
+echo "  Option 1 - Using the launcher script:"
+echo "    ./vmmanager.sh --help"
+echo "    ./vmmanager.sh gui"
+echo "    ./vmmanager.sh create"
+echo ""
+echo "  Option 2 - Activating virtual environment:"
+echo "    source venv/bin/activate"
+echo "    vmmanager --help"
+echo "    vmmanager gui"
+echo "    vmmanager create"
+echo "    deactivate  # when done"
 echo ""
 echo "For more information, see the README.md file."
 echo ""
