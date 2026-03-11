@@ -1,0 +1,40 @@
+{
+  "pentest-basic": {
+    "description": "Basic penetration testing lab (Kali + Metasploitable2)",
+    "vms": [
+      "Kali-Linux",
+      "Metasploitable2"
+    ]
+  },
+  "network-analysis": {
+    "description": "Network analysis lab (Kali + Parrot OS)",
+    "vms": [
+      "Kali-Linux",
+      "Parrot-OS"
+    ]
+  },
+  "full-lab": {
+    "description": "Full ethical hacking lab (All VMs)",
+    "vms": [
+      "Kali-Linux",
+      "Parrot-OS",
+      "Metasploitable2",
+      "Windows-VM"
+    ]
+  },
+  "web-app-pentest": {
+    "description": "Web application penetration testing lab",
+    "vms": [
+      "Kali-Linux",
+      "DVWA-VM",
+      "WebGoat-VM"
+    ]
+  },
+  "malware-analysis": {
+    "description": "Isolated malware analysis environment",
+    "vms": [
+      "REMnux-VM",
+      "Windows-Analysis-VM"
+    ]
+  }
+}

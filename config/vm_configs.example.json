@@ -1,0 +1,52 @@
+{
+  "Kali-Linux": {
+    "ostype": "Linux_64",
+    "memory": 4096,
+    "cpus": 2,
+    "disk_size": 80,
+    "iso_path": "/path/to/kali-linux-2024.iso",
+    "description": "Primary penetration testing VM",
+    "network_mode": "nat",
+    "tags": ["pentest", "primary", "linux"]
+  },
+  "Parrot-OS": {
+    "ostype": "Debian_64",
+    "memory": 4096,
+    "cpus": 2,
+    "disk_size": 60,
+    "iso_path": "/path/to/parrot-os.iso",
+    "description": "Alternative security-focused Linux distribution",
+    "network_mode": "nat",
+    "tags": ["pentest", "security", "linux"]
+  },
+  "Metasploitable2": {
+    "ostype": "Ubuntu_64",
+    "memory": 1024,
+    "cpus": 1,
+    "disk_size": 8,
+    "iso_path": null,
+    "description": "Intentionally vulnerable target VM",
+    "network_mode": "internal",
+    "tags": ["vulnerable", "target", "linux"]
+  },
+  "Windows-VM": {
+    "ostype": "Windows10_64",
+    "memory": 4096,
+    "cpus": 2,
+    "disk_size": 60,
+    "iso_path": "/path/to/windows10.iso",
+    "description": "Windows testing environment",
+    "network_mode": "nat",
+    "tags": ["windows", "target"]
+  },
+  "DVWA-VM": {
+    "ostype": "Linux_64",
+    "memory": 2048,
+    "cpus": 1,
+    "disk_size": 20,
+    "iso_path": "/path/to/dvwa-vm.iso",
+    "description": "Damn Vulnerable Web Application",
+    "network_mode": "internal",
+    "tags": ["vulnerable", "web-app", "target"]
+  }
+}

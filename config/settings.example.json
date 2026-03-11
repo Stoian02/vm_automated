@@ -1,0 +1,15 @@
+{
+  "default_memory": 2048,
+  "default_cpus": 2,
+  "default_disk_size": 50,
+  "default_network_mode": "nat",
+  "headless_mode": false,
+  "auto_snapshot": true,
+  "snapshot_prefix": "auto",
+  "log_retention_days": 30,
+  "max_running_vms": 5,
+  "resource_warning_threshold": {
+    "memory_percent": 85,
+    "disk_percent": 90
+  }
+}
