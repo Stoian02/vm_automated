@@ -39,6 +39,10 @@ class VMManagerGUI:
         
     def setup_ui(self):
         """Set up the user interface."""
+        # Status bar must be created first so tabs can reference it during setup
+        self.status_bar = tk.Label(self.root, text="Ready", bd=1, relief=tk.SUNKEN, anchor=tk.W)
+        self.status_bar.pack(side=tk.BOTTOM, fill=tk.X)
+
         # Create notebook (tabs)
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
@@ -49,10 +53,6 @@ class VMManagerGUI:
         self.create_snapshot_tab()
         self.create_preset_tab()
         self.create_logs_tab()
-        
-        # Status bar
-        self.status_bar = tk.Label(self.root, text="Ready", bd=1, relief=tk.SUNKEN, anchor=tk.W)
-        self.status_bar.pack(side=tk.BOTTOM, fill=tk.X)
     
     def create_dashboard_tab(self):
         """Create dashboard tab."""
