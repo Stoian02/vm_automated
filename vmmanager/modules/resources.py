@@ -1,7 +1,8 @@
 """Resource management module."""
 
-import psutil
 from typing import Dict, List
+
+import psutil
 
 from .base import VBoxBase
 
@@ -21,20 +22,20 @@ class ResourceManager(VBoxBase):
             'disk_free_gb': psutil.disk_usage('/').free / (1024**3),
             'disk_percent': psutil.disk_usage('/').percent
         }
-    
+
     def check_resources_available(self, required_memory_mb: int, required_cpus: int) -> bool:
         """Check if system has enough resources."""
         resources = self.get_system_resources()
         required_memory_gb = required_memory_mb / 1024
-        
+
         if resources['memory_available_gb'] < required_memory_gb:
             return False
-        
+
         if resources['cpu_count'] < required_cpus:
             return False
-        
+
         return True
-    
+
     @staticmethod
     def _parse_vm_resources(output: str) -> Dict[str, int]:
         """Parse memory/cpus/vram from machine-readable showvminfo output."""
@@ -64,18 +65,18 @@ class ResourceManager(VBoxBase):
             raise RuntimeError(f"Failed to get VM resources: {result.stderr}")
 
         return self._parse_vm_resources(result.stdout)
-    
-    def set_vm_resources(self, vm_name: str, memory_mb: int = None, 
+
+    def set_vm_resources(self, vm_name: str, memory_mb: int = None,
                         cpus: int = None, vram_mb: int = None) -> bool:
         """Set resource allocation for a VM."""
         args = ['modifyvm', vm_name]
-        
+
         if memory_mb is not None:
             args.extend(['--memory', str(memory_mb)])
-        
+
         if cpus is not None:
             args.extend(['--cpus', str(cpus)])
-        
+
         if vram_mb is not None:
             args.extend(['--vram', str(vram_mb)])
 
@@ -85,11 +86,11 @@ class ResourceManager(VBoxBase):
             raise RuntimeError(f"Failed to set VM resources: {result.stderr}")
 
         return True
-    
+
     def calculate_running_vms_resources(self, running_vms: List[str]) -> Dict[str, int]:
         """Calculate total resources used by running VMs."""
         total = {'memory': 0, 'cpus': 0}
-        
+
         for vm_name in running_vms:
             try:
                 resources = self.get_vm_resources(vm_name)
@@ -97,5 +98,5 @@ class ResourceManager(VBoxBase):
                 total['cpus'] += resources['cpus']
             except Exception:
                 pass
-        
+
         return total

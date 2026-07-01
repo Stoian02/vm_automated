@@ -4,9 +4,9 @@ These test the pure parsing logic only, so no VirtualBox install is required.
 Run with:  ./venv/bin/python -m pytest
 """
 
-from vmmanager.modules.vm_core import VMManager
-from vmmanager.modules.snapshots import SnapshotManager
 from vmmanager.modules.resources import ResourceManager
+from vmmanager.modules.snapshots import SnapshotManager
+from vmmanager.modules.vm_core import VMManager
 
 
 class TestParseVmList:

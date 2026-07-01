@@ -1,18 +1,17 @@
 """Command-line interface for VM Manager."""
 
-import click
-import sys
 import os
+import sys
+
+import click
+
 from . import __version__
-from .modules.vm_core import VMManager
-from .modules.snapshots import SnapshotManager
-from .modules.network import NetworkManager, NetworkMode
-from .modules.resources import ResourceManager
-from .modules.logging_manager import SessionLogger
-from .modules.config_manager import ConfigManager
+from .app import VMManagerApp
+from .modules.network import NetworkMode
 
-
-# Global instances
+# Shared service layer plus convenience aliases for the individual managers,
+# so command bodies can keep referring to e.g. `vm_manager` directly.
+app = None
 vm_manager = None
 snapshot_manager = None
 network_manager = None
@@ -22,19 +21,21 @@ config_manager = None
 
 
 def init_managers():
-    """Initialize all manager instances."""
-    global vm_manager, snapshot_manager, network_manager, resource_manager, logger, config_manager
-    
+    """Initialize the shared service layer."""
+    global app, vm_manager, snapshot_manager, network_manager, resource_manager, logger, config_manager
+
     try:
-        vm_manager = VMManager()
-        snapshot_manager = SnapshotManager(vm_manager.vboxmanage)
-        network_manager = NetworkManager(vm_manager.vboxmanage)
-        resource_manager = ResourceManager(vm_manager.vboxmanage)
-        logger = SessionLogger()
-        config_manager = ConfigManager()
+        app = VMManagerApp()
     except Exception as e:
         click.echo(f"Error initializing VM Manager: {str(e)}", err=True)
         sys.exit(1)
+
+    vm_manager = app.vm
+    snapshot_manager = app.snapshots
+    network_manager = app.network
+    resource_manager = app.resources
+    logger = app.logger
+    config_manager = app.config
 
 
 def _confirm_resources(required_mb: int, label: str) -> bool:
@@ -43,7 +44,7 @@ def _confirm_resources(required_mb: int, label: str) -> bool:
     Returns True if it's safe to proceed (enough memory, or user confirmed).
     """
     try:
-        available_mb = resource_manager.get_available_memory_mb()
+        available_mb = app.available_memory_mb()
     except Exception:
         # If we can't determine host memory, don't block the operation.
         return True
@@ -75,19 +76,14 @@ def _start_one(vm_name, headless, running, indent=""):
         click.echo(f"{indent}• Skipped (already running): {vm_name}")
         return
 
-    try:
-        required_mb = resource_manager.get_vm_resources(vm_name)['memory']
-    except Exception:
-        required_mb = 0
-
+    required_mb = app.required_memory_mb(vm_name)
     if required_mb and not _confirm_resources(required_mb, vm_name):
         click.echo(f"{indent}• Skipped: {vm_name}")
         return
 
     try:
         click.echo(f"{indent}Starting VM: {vm_name}")
-        vm_manager.start_vm(vm_name, headless)
-        logger.log_vm_start(vm_name, headless)
+        app.start(vm_name, headless)
         running.add(vm_name)
         click.echo(f"{indent}✓ Started: {vm_name}")
     except Exception as e:
@@ -100,7 +96,7 @@ def _start_one(vm_name, headless, running, indent=""):
 def start(vm_name, headless):
     """Start a VM."""
     try:
-        running = set(vm_manager.list_running_vms())
+        running = app.running_vms()
 
         if vm_name == 'all':
             for vm in vm_manager.list_vms():
@@ -124,14 +120,13 @@ def start(vm_name, headless):
 def stop(vm_name, force):
     """Stop a VM."""
     try:
-        running = set(vm_manager.list_running_vms())
+        running = app.running_vms()
 
         if vm_name == 'all':
             for vm in running:
                 try:
                     click.echo(f"Stopping VM: {vm}")
-                    vm_manager.stop_vm(vm, force)
-                    logger.log_vm_stop(vm, force)
+                    app.stop(vm, force)
                     click.echo(f"✓ Stopped: {vm}")
                 except Exception as e:
                     click.echo(f"✗ Failed to stop {vm}: {str(e)}", err=True)
@@ -145,15 +140,13 @@ def stop(vm_name, force):
                         continue
                     try:
                         click.echo(f"  Stopping VM: {vm}")
-                        vm_manager.stop_vm(vm, force)
-                        logger.log_vm_stop(vm, force)
+                        app.stop(vm, force)
                         click.echo(f"  ✓ Stopped: {vm}")
                     except Exception as e:
                         click.echo(f"  ✗ Failed to stop {vm}: {str(e)}", err=True)
             else:
                 click.echo(f"Stopping VM: {vm_name}")
-                vm_manager.stop_vm(vm_name, force)
-                logger.log_vm_stop(vm_name, force)
+                app.stop(vm_name, force)
                 click.echo(f"✓ VM '{vm_name}' stopped successfully")
     except Exception as e:
         click.echo(f"✗ Error: {str(e)}", err=True)
@@ -209,15 +202,15 @@ def list():
         if not vms:
             click.echo("No VMs found.")
             return
-        
+
         click.echo("\n" + "="*80)
         click.echo(f"{'VM Name':<30} {'UUID':<38} {'State':<12}")
         click.echo("="*80)
-        
+
         for vm in vms:
             state = vm_manager.get_vm_state(vm['name'])
             click.echo(f"{vm['name']:<30} {vm['uuid']:<38} {state:<12}")
-        
+
         click.echo("="*80 + "\n")
     except Exception as e:
         click.echo(f"✗ Error: {str(e)}", err=True)
@@ -229,10 +222,10 @@ def create():
     """Interactive VM creation wizard."""
     try:
         click.echo("\n=== VM Creation Wizard ===\n")
-        
+
         # Get VM name
         name = click.prompt("VM Name")
-        
+
         # Show common OS types
         click.echo("\nCommon OS Types:")
         click.echo("  1. Linux_64 (Kali Linux, Parrot OS)")
@@ -241,9 +234,9 @@ def create():
         click.echo("  4. Windows7_64")
         click.echo("  5. Debian_64")
         click.echo("  6. Other (custom)")
-        
+
         os_choice = click.prompt("Select OS type", type=int, default=1)
-        
+
         os_types = {
             1: 'Linux_64',
             2: 'Ubuntu_64',
@@ -251,12 +244,12 @@ def create():
             4: 'Windows7_64',
             5: 'Debian_64'
         }
-        
+
         if os_choice == 6:
             ostype = click.prompt("Enter OS type")
         else:
             ostype = os_types.get(os_choice, 'Linux_64')
-        
+
         # Get resources (defaults come from settings.json)
         settings = config_manager.get_settings()
         memory = click.prompt("Memory (MB)", type=int,
@@ -265,7 +258,7 @@ def create():
                            default=settings.get('default_cpus', 2))
         disk_size = click.prompt("Disk size (GB)", type=int,
                                default=settings.get('default_disk_size', 50))
-        
+
         # Get ISO path
         iso_path = click.prompt("ISO file path (leave empty to skip)", default='', show_default=False)
         if iso_path and not os.path.exists(iso_path):
@@ -273,7 +266,7 @@ def create():
             if not click.confirm("Continue without ISO?"):
                 return
             iso_path = None
-        
+
         # Confirm
         click.echo("\n=== VM Configuration ===")
         click.echo(f"Name: {name}")
@@ -282,7 +275,7 @@ def create():
         click.echo(f"CPUs: {cpus}")
         click.echo(f"Disk: {disk_size} GB")
         click.echo(f"ISO: {iso_path or 'None'}")
-        
+
         if not click.confirm("\nCreate VM with these settings?"):
             click.echo("VM creation cancelled.")
             return
@@ -295,7 +288,7 @@ def create():
         # Create VM
         click.echo("\nCreating VM...")
         vm_manager.create_vm(name, ostype, memory, cpus, disk_size, iso_path)
-        
+
         # Save config
         config = {
             'ostype': ostype,
@@ -306,7 +299,7 @@ def create():
         }
         config_manager.save_vm_config(name, config)
         logger.log_vm_created(name, config)
-        
+
         click.echo(f"\n✓ VM '{name}' created successfully!")
     except Exception as e:
         click.echo(f"\n✗ Error: {str(e)}", err=True)
@@ -320,18 +313,18 @@ def status(vm_name):
     try:
         # Show system resources
         resources = resource_manager.get_system_resources()
-        
+
         click.echo("\n=== System Resources ===")
         click.echo(f"CPU Usage: {resources['cpu_percent']:.1f}%")
         click.echo(f"CPU Cores: {resources['cpu_count']}")
         click.echo(f"Memory: {resources['memory_available_gb']:.1f} GB available / {resources['memory_total_gb']:.1f} GB total ({resources['memory_percent']:.1f}% used)")
         click.echo(f"Disk: {resources['disk_free_gb']:.1f} GB free / {resources['disk_total_gb']:.1f} GB total ({resources['disk_percent']:.1f}% used)")
-        
+
         # Show VM status
         if vm_name:
             info = vm_manager.get_vm_info(vm_name)
             vm_resources = resource_manager.get_vm_resources(vm_name)
-            
+
             click.echo(f"\n=== VM: {vm_name} ===")
             click.echo(f"State: {info.get('VMState', 'unknown')}")
             click.echo(f"Memory: {vm_resources['memory']} MB")
@@ -339,7 +332,7 @@ def status(vm_name):
             click.echo(f"VRAM: {vm_resources['vram']} MB")
         else:
             # Show all running VMs (single VBoxManage call)
-            running_vms = vm_manager.list_running_vms()
+            running_vms = app.running_vms()
 
             if running_vms:
                 click.echo(f"\n=== Running VMs ({len(running_vms)}) ===")
@@ -348,7 +341,7 @@ def status(vm_name):
                     vm_res = resource_manager.get_vm_resources(vm)
                     click.echo(f"  {vm}: {vm_res['memory']} MB RAM, {vm_res['cpus']} CPUs")
                 click.echo(f"\nTotal allocated: {total['memory']} MB RAM, {total['cpus']} CPUs")
-        
+
         click.echo()
     except Exception as e:
         click.echo(f"✗ Error: {str(e)}", err=True)
@@ -386,7 +379,7 @@ def snapshot_list(vm_name):
         if not snapshots:
             click.echo(f"No snapshots found for VM '{vm_name}'")
             return
-        
+
         click.echo(f"\n=== Snapshots for {vm_name} ===")
         for snap in snapshots:
             click.echo(f"\nName: {snap['name']}")
@@ -441,20 +434,20 @@ def preset_create(preset_name):
     try:
         click.echo(f"\n=== Creating Preset: {preset_name} ===")
         description = click.prompt("Description")
-        
+
         # Get available VMs
         vms = vm_manager.list_vms()
         if not vms:
             click.echo("No VMs available. Create VMs first.")
             return
-        
+
         click.echo("\nAvailable VMs:")
         for i, vm in enumerate(vms, 1):
             click.echo(f"  {i}. {vm['name']}")
-        
+
         click.echo("\nEnter VM numbers to include (comma-separated):")
         vm_nums = click.prompt("VMs", type=str)
-        
+
         selected_vms = []
         for num in vm_nums.split(','):
             try:
@@ -463,11 +456,11 @@ def preset_create(preset_name):
                     selected_vms.append(vms[idx]['name'])
             except ValueError:
                 pass
-        
+
         if not selected_vms:
             click.echo("No valid VMs selected.")
             return
-        
+
         config_manager.create_preset(preset_name, description, selected_vms)
         click.echo(f"\n✓ Preset '{preset_name}' created with {len(selected_vms)} VMs")
     except Exception as e:
@@ -483,7 +476,7 @@ def preset_list():
         if not presets:
             click.echo("No presets found.")
             return
-        
+
         click.echo("\n=== Lab Presets ===")
         for name, preset in presets.items():
             click.echo(f"\n{name}:")
@@ -504,11 +497,11 @@ def preset_run(preset_name, headless):
         if not preset:
             click.echo(f"Preset '{preset_name}' not found.")
             sys.exit(1)
-        
+
         click.echo(f"Starting preset: {preset_name}")
         click.echo(f"Description: {preset['description']}\n")
 
-        running = set(vm_manager.list_running_vms())
+        running = app.running_vms()
         for vm in preset['vms']:
             _start_one(vm, headless, running)
     except Exception as e:
@@ -553,7 +546,7 @@ def network_set(vm_name, mode, adapter, bridge, internal_name):
             'hostonly': NetworkMode.HOST_ONLY,
             'internal': NetworkMode.INTERNAL
         }
-        
+
         network_manager.set_network_mode(
             vm_name, adapter, mode_map[mode],
             bridge_adapter=bridge,
@@ -591,11 +584,11 @@ def logs(limit, vm):
             sessions = logger.get_vm_history(vm)
         else:
             sessions = logger.get_recent_sessions(limit)
-        
+
         if not sessions:
             click.echo("No logs found.")
             return
-        
+
         click.echo("\n=== Session Logs ===")
         for session in sessions[-limit:]:
             click.echo(f"\n[{session['timestamp']}] {session['event_type']}")

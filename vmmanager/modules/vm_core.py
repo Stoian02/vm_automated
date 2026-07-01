@@ -1,8 +1,8 @@
 """Core VM management module - VBoxManage wrapper."""
 
-import subprocess
 import os
-from typing import List, Dict, Optional
+import subprocess
+from typing import Dict, List, Optional
 
 from .base import VBoxBase
 
@@ -13,7 +13,7 @@ class VMManager(VBoxBase):
     def __init__(self):
         vboxmanage = self._find_vboxmanage()
         if not vboxmanage:
-            raise EnvironmentError("VBoxManage not found. Please install VirtualBox.")
+            raise OSError("VBoxManage not found. Please install VirtualBox.")
         super().__init__(vboxmanage)
 
     @staticmethod
@@ -63,20 +63,20 @@ class VMManager(VBoxBase):
         if result.returncode != 0:
             raise RuntimeError(f"Failed to list running VMs: {result.stderr}")
         return [vm['name'] for vm in self._parse_vm_list(result.stdout)]
-    
+
     def get_vm_info(self, vm_name: str) -> Dict[str, str]:
         """Get detailed info about a VM."""
         result = self._run_command(['showvminfo', vm_name, '--machinereadable'])
         if result.returncode != 0:
             raise RuntimeError(f"Failed to get VM info: {result.stderr}")
-        
+
         info = {}
         for line in result.stdout.strip().split('\n'):
             if '=' in line:
                 key, value = line.split('=', 1)
                 info[key] = value.strip('"')
         return info
-    
+
     def get_vm_state(self, vm_name: str) -> str:
         """Get current state of a VM."""
         try:
@@ -84,7 +84,7 @@ class VMManager(VBoxBase):
             return info.get('VMState', 'unknown')
         except Exception:
             return 'unknown'
-    
+
     def start_vm(self, vm_name: str, headless: bool = False) -> bool:
         """Start a VM."""
         vm_type = 'headless' if headless else 'gui'
@@ -92,7 +92,7 @@ class VMManager(VBoxBase):
         if result.returncode != 0:
             raise RuntimeError(f"Failed to start VM '{vm_name}': {result.stderr}")
         return True
-    
+
     def stop_vm(self, vm_name: str, force: bool = False) -> bool:
         """Stop a VM."""
         action = 'poweroff' if force else 'acpipowerbutton'
@@ -100,21 +100,21 @@ class VMManager(VBoxBase):
         if result.returncode != 0:
             raise RuntimeError(f"Failed to stop VM '{vm_name}': {result.stderr}")
         return True
-    
+
     def pause_vm(self, vm_name: str) -> bool:
         """Pause a VM."""
         result = self._run_command(['controlvm', vm_name, 'pause'])
         if result.returncode != 0:
             raise RuntimeError(f"Failed to pause VM '{vm_name}': {result.stderr}")
         return True
-    
+
     def resume_vm(self, vm_name: str) -> bool:
         """Resume a paused VM."""
         result = self._run_command(['controlvm', vm_name, 'resume'])
         if result.returncode != 0:
             raise RuntimeError(f"Failed to resume VM '{vm_name}': {result.stderr}")
         return True
-    
+
     def delete_vm(self, vm_name: str, delete_files: bool = True) -> bool:
         """Delete a VM."""
         args = ['unregistervm', vm_name]
@@ -124,7 +124,7 @@ class VMManager(VBoxBase):
         if result.returncode != 0:
             raise RuntimeError(f"Failed to delete VM '{vm_name}': {result.stderr}")
         return True
-    
+
     def _run_checked(self, args: List[str], step: str) -> subprocess.CompletedProcess:
         """Run a VBoxManage command and raise if it fails."""
         result = self._run_command(args)
@@ -203,14 +203,14 @@ class VMManager(VBoxBase):
                 self.delete_vm(name, delete_files=True)
             except Exception:
                 pass
-            raise RuntimeError(f"Failed to configure VM: {str(e)}")
-    
+            raise RuntimeError(f"Failed to configure VM: {str(e)}") from e
+
     def list_ostypes(self) -> List[str]:
         """List available OS types."""
         result = self._run_command(['list', 'ostypes'])
         if result.returncode != 0:
             raise RuntimeError(f"Failed to list OS types: {result.stderr}")
-        
+
         ostypes = []
         for line in result.stdout.strip().split('\n'):
             if line.startswith('ID:'):

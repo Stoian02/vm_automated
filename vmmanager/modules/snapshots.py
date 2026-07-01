@@ -1,7 +1,7 @@
 """Snapshot management module."""
 
-from typing import List, Dict
 from datetime import datetime
+from typing import Dict, List
 
 from .base import VBoxBase
 
@@ -14,13 +14,13 @@ class SnapshotManager(VBoxBase):
         """Create a snapshot."""
         if not description:
             description = f"Snapshot created on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
-        
-        result = self._run_command(['snapshot', vm_name, 'take', snapshot_name, 
+
+        result = self._run_command(['snapshot', vm_name, 'take', snapshot_name,
                                    '--description', description])
         if result.returncode != 0:
             raise RuntimeError(f"Failed to create snapshot: {result.stderr}")
         return True
-    
+
     @staticmethod
     def _parse_snapshot_list(output: str) -> List[Dict[str, str]]:
         """Parse the machine-readable output of 'snapshot list'."""
@@ -55,14 +55,14 @@ class SnapshotManager(VBoxBase):
                 return []
             raise RuntimeError(f"Failed to list snapshots: {result.stderr}")
         return self._parse_snapshot_list(result.stdout)
-    
+
     def restore_snapshot(self, vm_name: str, snapshot_name: str) -> bool:
         """Restore a snapshot."""
         result = self._run_command(['snapshot', vm_name, 'restore', snapshot_name])
         if result.returncode != 0:
             raise RuntimeError(f"Failed to restore snapshot: {result.stderr}")
         return True
-    
+
     def delete_snapshot(self, vm_name: str, snapshot_name: str) -> bool:
         """Delete a snapshot."""
         result = self._run_command(['snapshot', vm_name, 'delete', snapshot_name])

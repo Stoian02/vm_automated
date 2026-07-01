@@ -20,4 +20,4 @@ class VBoxBase:
                 check=False,
             )
         except Exception as e:
-            raise RuntimeError(f"Failed to execute VBoxManage: {str(e)}")
+            raise RuntimeError(f"Failed to execute VBoxManage: {str(e)}") from e

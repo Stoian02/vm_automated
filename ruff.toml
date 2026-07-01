@@ -1,0 +1,18 @@
+# Ruff configuration. See https://docs.astral.sh/ruff/
+target-version = "py38"
+line-length = 100
+
+exclude = [
+    "venv",
+    ".venv",
+    "build",
+    "dist",
+]
+
+[lint]
+# pyflakes (F), pycodestyle errors (E), warnings (W), isort (I),
+# flake8-bugbear (B), pyupgrade (UP)
+select = ["E", "F", "W", "I", "B", "UP"]
+
+# E501 (line length) is enforced by the formatter, not the linter here.
+ignore = ["E501"]
