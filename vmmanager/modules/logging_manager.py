@@ -5,6 +5,8 @@ import os
 from datetime import datetime
 from typing import List, Dict
 
+from .config_manager import _load_json
+
 
 class SessionLogger:
     """Log VM sessions and activities."""
@@ -75,14 +77,7 @@ class SessionLogger:
     
     def _load_sessions(self) -> List[Dict]:
         """Load sessions from JSON file."""
-        if not os.path.exists(self.session_log_file):
-            return []
-        
-        try:
-            with open(self.session_log_file, 'r') as f:
-                return json.load(f)
-        except:
-            return []
+        return _load_json(self.session_log_file, [])
     
     def _save_sessions(self, sessions: List[Dict]) -> None:
         """Save sessions to JSON file."""

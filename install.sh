@@ -82,7 +82,8 @@ echo "[3/5] Setting up Python virtual environment..."
 if ! command -v uv &> /dev/null; then
     echo "  Installing uv (fast Python package installer)..."
     curl -LsSf https://astral.sh/uv/install.sh | sh
-    export PATH="$HOME/.cargo/bin:$PATH"
+    # Recent uv installs to ~/.local/bin (older builds used ~/.cargo/bin)
+    export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 fi
 
 # Create virtual environment with uv
@@ -96,12 +97,12 @@ fi
 echo ""
 echo "[4/5] Installing Python dependencies..."
 echo "  Installing dependencies in virtual environment..."
-./venv/bin/pip install -r requirements.txt
+# 'uv venv' does not ship pip, so install with uv into the venv's interpreter.
+uv pip install --python ./venv/bin/python -r requirements.txt
 echo "  ✓ Dependencies installed"
 
-echo ""
-echo "[5/5] Installing VM Manager..."
-./venv/bin/pip install -e .
+echo "  Installing VM Manager..."
+uv pip install --python ./venv/bin/python -e .
 echo "  ✓ VM Manager installed"
 
 echo ""

@@ -1,16 +1,14 @@
 """Resource management module."""
 
 import psutil
-import subprocess
 from typing import Dict, List
 
+from .base import VBoxBase
 
-class ResourceManager:
+
+class ResourceManager(VBoxBase):
     """Manage system resources and VM allocations."""
-    
-    def __init__(self, vboxmanage: str):
-        self.vboxmanage = vboxmanage
-    
+
     def get_system_resources(self) -> Dict[str, float]:
         """Get current system resource usage."""
         return {
@@ -37,31 +35,35 @@ class ResourceManager:
         
         return True
     
-    def get_vm_resources(self, vm_name: str) -> Dict[str, int]:
-        """Get resource allocation for a VM."""
-        result = subprocess.run(
-            [self.vboxmanage, 'showvminfo', vm_name, '--machinereadable'],
-            capture_output=True,
-            text=True
-        )
-        
-        if result.returncode != 0:
-            raise RuntimeError(f"Failed to get VM resources: {result.stderr}")
-        
+    @staticmethod
+    def _parse_vm_resources(output: str) -> Dict[str, int]:
+        """Parse memory/cpus/vram from machine-readable showvminfo output."""
         resources = {'memory': 0, 'cpus': 0, 'vram': 0}
-        for line in result.stdout.strip().split('\n'):
+        for line in output.strip().split('\n'):
             if '=' in line:
                 key, value = line.split('=', 1)
                 value = value.strip('"')
-                
-                if key == 'memory':
-                    resources['memory'] = int(value)
-                elif key == 'cpus':
-                    resources['cpus'] = int(value)
-                elif key == 'vram':
-                    resources['vram'] = int(value)
-        
+
+                if key in resources:
+                    try:
+                        resources[key] = int(value)
+                    except ValueError:
+                        pass
+
         return resources
+
+    def get_available_memory_mb(self) -> float:
+        """Return currently available host memory in MB."""
+        return psutil.virtual_memory().available / (1024 ** 2)
+
+    def get_vm_resources(self, vm_name: str) -> Dict[str, int]:
+        """Get resource allocation for a VM."""
+        result = self._run_command(['showvminfo', vm_name, '--machinereadable'])
+
+        if result.returncode != 0:
+            raise RuntimeError(f"Failed to get VM resources: {result.stderr}")
+
+        return self._parse_vm_resources(result.stdout)
     
     def set_vm_resources(self, vm_name: str, memory_mb: int = None, 
                         cpus: int = None, vram_mb: int = None) -> bool:
@@ -76,16 +78,12 @@ class ResourceManager:
         
         if vram_mb is not None:
             args.extend(['--vram', str(vram_mb)])
-        
-        result = subprocess.run(
-            [self.vboxmanage] + args,
-            capture_output=True,
-            text=True
-        )
-        
+
+        result = self._run_command(args)
+
         if result.returncode != 0:
             raise RuntimeError(f"Failed to set VM resources: {result.stderr}")
-        
+
         return True
     
     def calculate_running_vms_resources(self, running_vms: List[str]) -> Dict[str, int]:
@@ -97,7 +95,7 @@ class ResourceManager:
                 resources = self.get_vm_resources(vm_name)
                 total['memory'] += resources['memory']
                 total['cpus'] += resources['cpus']
-            except:
+            except Exception:
                 pass
         
         return total

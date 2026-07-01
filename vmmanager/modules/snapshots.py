@@ -1,30 +1,15 @@
 """Snapshot management module."""
 
-import subprocess
 from typing import List, Dict
 from datetime import datetime
 
+from .base import VBoxBase
 
-class SnapshotManager:
+
+class SnapshotManager(VBoxBase):
     """Manage VM snapshots."""
-    
-    def __init__(self, vboxmanage: str):
-        self.vboxmanage = vboxmanage
-    
-    def _run_command(self, args: List[str]) -> subprocess.CompletedProcess:
-        """Run VBoxManage command."""
-        try:
-            result = subprocess.run(
-                [self.vboxmanage] + args,
-                capture_output=True,
-                text=True,
-                check=False
-            )
-            return result
-        except Exception as e:
-            raise RuntimeError(f"Failed to execute VBoxManage: {str(e)}")
-    
-    def create_snapshot(self, vm_name: str, snapshot_name: str, 
+
+    def create_snapshot(self, vm_name: str, snapshot_name: str,
                        description: str = "") -> bool:
         """Create a snapshot."""
         if not description:
@@ -36,21 +21,16 @@ class SnapshotManager:
             raise RuntimeError(f"Failed to create snapshot: {result.stderr}")
         return True
     
-    def list_snapshots(self, vm_name: str) -> List[Dict[str, str]]:
-        """List all snapshots for a VM."""
-        result = self._run_command(['snapshot', vm_name, 'list', '--machinereadable'])
-        if result.returncode != 0:
-            if 'does not have any snapshots' in result.stderr:
-                return []
-            raise RuntimeError(f"Failed to list snapshots: {result.stderr}")
-        
+    @staticmethod
+    def _parse_snapshot_list(output: str) -> List[Dict[str, str]]:
+        """Parse the machine-readable output of 'snapshot list'."""
         snapshots = []
         current = {}
-        for line in result.stdout.strip().split('\n'):
+        for line in output.strip().split('\n'):
             if '=' in line:
                 key, value = line.split('=', 1)
                 value = value.strip('"')
-                
+
                 if key.startswith('SnapshotName'):
                     if current:
                         snapshots.append(current)
@@ -61,11 +41,20 @@ class SnapshotManager:
                     current['description'] = value
                 elif key.startswith('SnapshotTime'):
                     current['time'] = value
-        
+
         if current:
             snapshots.append(current)
-        
+
         return snapshots
+
+    def list_snapshots(self, vm_name: str) -> List[Dict[str, str]]:
+        """List all snapshots for a VM."""
+        result = self._run_command(['snapshot', vm_name, 'list', '--machinereadable'])
+        if result.returncode != 0:
+            if 'does not have any snapshots' in result.stderr:
+                return []
+            raise RuntimeError(f"Failed to list snapshots: {result.stderr}")
+        return self._parse_snapshot_list(result.stdout)
     
     def restore_snapshot(self, vm_name: str, snapshot_name: str) -> bool:
         """Restore a snapshot."""

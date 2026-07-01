@@ -1,8 +1,9 @@
 """Network configuration module."""
 
-import subprocess
 from typing import List, Dict
 from enum import Enum
+
+from .base import VBoxBase
 
 
 class NetworkMode(Enum):
@@ -14,26 +15,10 @@ class NetworkMode(Enum):
     NAT_NETWORK = 'natnetwork'
 
 
-class NetworkManager:
+class NetworkManager(VBoxBase):
     """Manage VM network configurations."""
-    
-    def __init__(self, vboxmanage: str):
-        self.vboxmanage = vboxmanage
-    
-    def _run_command(self, args: List[str]) -> subprocess.CompletedProcess:
-        """Run VBoxManage command."""
-        try:
-            result = subprocess.run(
-                [self.vboxmanage] + args,
-                capture_output=True,
-                text=True,
-                check=False
-            )
-            return result
-        except Exception as e:
-            raise RuntimeError(f"Failed to execute VBoxManage: {str(e)}")
-    
-    def set_network_mode(self, vm_name: str, adapter: int, mode: NetworkMode, 
+
+    def set_network_mode(self, vm_name: str, adapter: int, mode: NetworkMode,
                         bridge_adapter: str = None, internal_name: str = None) -> bool:
         """Set network mode for a VM adapter."""
         args = ['modifyvm', vm_name, f'--nic{adapter}', mode.value]
@@ -55,10 +40,16 @@ class NetworkManager:
             raise RuntimeError(f"Failed to get network config: {result.stderr}")
         
         config = {}
+        # Match keys for this adapter exactly, e.g. "nic1" / "nic1<attr>"
+        # but not "nic10"; VBox appends the attribute name directly to the number.
         prefix = f'nic{adapter}'
         for line in result.stdout.strip().split('\n'):
-            if '=' in line and line.startswith(prefix):
-                key, value = line.split('=', 1)
+            if '=' not in line:
+                continue
+            key, value = line.split('=', 1)
+            suffix = key[len(prefix):] if key.startswith(prefix) else None
+            # suffix is '' for the bare "nicN" key, or a non-digit attribute name.
+            if suffix is not None and (suffix == '' or not suffix[0].isdigit()):
                 config[key] = value.strip('"')
         return config
     

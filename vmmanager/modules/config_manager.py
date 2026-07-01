@@ -2,7 +2,26 @@
 
 import json
 import os
+import shutil
+from datetime import datetime
 from typing import Dict, List, Optional
+
+
+def _load_json(path: str, default):
+    """Load JSON from path, backing up (not discarding) a corrupt file."""
+    if not os.path.exists(path):
+        return default
+    try:
+        with open(path, 'r') as f:
+            return json.load(f)
+    except (json.JSONDecodeError, OSError) as e:
+        backup = f"{path}.corrupt-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        try:
+            shutil.copy2(path, backup)
+            print(f"Warning: {path} is unreadable ({e}); backed up to {backup}")
+        except OSError:
+            print(f"Warning: {path} is unreadable ({e}) and could not be backed up")
+        return default
 
 
 class ConfigManager:
@@ -67,12 +86,8 @@ class ConfigManager:
             }
             self._save_presets(default_presets)
             return default_presets
-        
-        try:
-            with open(self.presets_file, 'r') as f:
-                return json.load(f)
-        except:
-            return {}
+
+        return _load_json(self.presets_file, {})
     
     def _save_presets(self, presets: Dict) -> None:
         """Save presets to JSON file."""
@@ -94,14 +109,7 @@ class ConfigManager:
     
     def _load_vm_configs(self) -> Dict:
         """Load VM configurations from JSON file."""
-        if not os.path.exists(self.vm_configs_file):
-            return {}
-        
-        try:
-            with open(self.vm_configs_file, 'r') as f:
-                return json.load(f)
-        except:
-            return {}
+        return _load_json(self.vm_configs_file, {})
     
     def _save_vm_configs(self, configs: Dict) -> None:
         """Save VM configurations to JSON file."""
@@ -122,12 +130,8 @@ class ConfigManager:
             }
             self.save_settings(default_settings)
             return default_settings
-        
-        try:
-            with open(self.settings_file, 'r') as f:
-                return json.load(f)
-        except:
-            return {}
+
+        return _load_json(self.settings_file, {})
     
     def save_settings(self, settings: Dict) -> bool:
         """Save application settings."""
